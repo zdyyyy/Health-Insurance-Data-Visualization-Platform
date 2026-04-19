@@ -1,23 +1,23 @@
-# 健康保险数据可视化分析
+# Health Insurance Data Visualization
 
-对应「Hadoop + Spark + Django + Vue」的本地可运行版本，并可选通过 **Docker** 拉起 **HDFS + Spark 集群 + Airflow** 编排管道。
+A locally runnable stack for **Hadoop + Spark + Django + Vue**. Optionally use **Docker** to run **HDFS**, a small **Spark** cluster, and **Airflow** for the data pipeline.
 
-## 一、仅本机（无 Docker）
+## 1. Local only (no Docker)
 
-- **数据**：`data/insurance_claims.csv` 首次请求 API 时自动生成。
-- **分析**：Windows 上默认 **Pandas + sklearn**；Linux/WSL 可设 `USE_SPARK=1` 使用本地 PySpark。
-- **后端**：`backend/`（Django REST）
-- **前端**：`frontend/`（Vue 3 + Element Plus + ECharts）
+- **Data**: `data/insurance_claims.csv` is created on the first API request if missing.
+- **Analytics**: On Windows, **Pandas + sklearn** by default; on Linux/WSL you can set `USE_SPARK=1` to use local PySpark.
+- **Backend**: `backend/` (Django REST).
+- **Frontend**: `frontend/` (Vue 3 + Element Plus + ECharts).
 
 ```powershell
 cd c:\Ronald\Insurance
 .\.venv\Scripts\pip install -r requirements.txt
 cd backend
-..\ .\.venv\Scripts\python manage.py migrate
-..\ .\.venv\Scripts\python manage.py runserver 0.0.0.0:8000
+..\.venv\Scripts\python manage.py migrate
+..\.venv\Scripts\python manage.py runserver 0.0.0.0:8000
 ```
 
-另开终端：
+In a second terminal:
 
 ```powershell
 cd c:\Ronald\Insurance\frontend
@@ -25,56 +25,65 @@ npm install
 npm run dev
 ```
 
-浏览器访问 Vite 提示的地址（一般为 `http://127.0.0.1:5173`），`/api` 会代理到 `8000`。
+Open the URL Vite prints (usually `http://127.0.0.1:5173`). The dev server proxies `/api` to port `8000`.
 
-## 二、Docker：Hadoop（HDFS）+ Spark + Airflow
+## 2. Docker: Hadoop (HDFS) + Spark + Airflow
 
-需安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（Windows 使用 Linux 容器）。
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (use **Linux containers** on Windows).
 
 ```powershell
 cd c:\Ronald\Insurance
 docker compose up -d --build
 ```
 
-| 服务 | 说明 | 默认地址 |
-|------|------|----------|
-| HDFS NameNode | Web UI | http://127.0.0.1:9870 |
-| Spark Master | Web UI | http://127.0.0.1:8080 |
-| Airflow | Web UI（用户/密码：`admin` / `admin`） | http://127.0.0.1:8090 |
+The first run pulls images and builds the Airflow image; it can take several minutes. After that, prefer:
 
-**跑通管道：**
+```powershell
+docker compose up -d
+```
 
-1. 在宿主机准备 `data/insurance_claims.csv`（可先启动 Django 一次自动生成）。
-2. 打开 Airflow → 启用 DAG `health_insurance_hdfs_spark` → **Trigger DAG**。
-3. 任务顺序：`upload_csv_to_hdfs`（WebHDFS 上传到 `hdfs://namenode:9000/user/hdfs/`）→ `spark_aggregate`（PySpark 读 HDFS，默认 `local[2]`，结果写入 `data/spark_pipeline_output.json`）。
-4. Django `GET /api/pipeline/` 与前端页眉会显示最近一次 Spark 运行摘要。
+unless you changed `infra/airflow/Dockerfile` or Python dependencies (then add `--build` again).
 
-**说明：**
+| Service        | Notes              | Default URL                    |
+|----------------|--------------------|--------------------------------|
+| HDFS NameNode  | Web UI             | http://127.0.0.1:9870          |
+| Spark Master   | Web UI             | http://127.0.0.1:8080          |
+| Airflow        | Web UI (user/pass: `admin` / `admin`) | http://127.0.0.1:8090 |
 
-- Spark 作业在 Airflow 容器内默认使用 **`local[2]`**，避免 Windows/macOS 下 client 模式连 `spark://` 的驱动网络问题；需要时可改 `infra/airflow.env` 中的 `SPARK_MASTER=spark://spark-master:7077`（需自行验证集群与防火墙）。
-- HDFS 镜像使用社区镜像 `bde2020/hadoop-*`；若拉取失败，可改用自建 Hadoop 或仅保留 Airflow+Spark 部分并自行挂载配置。
+**Run the pipeline**
 
-## 三、API
+1. Ensure `data/insurance_claims.csv` exists on the host (e.g. start Django once so it is generated).
+2. Open Airflow → unpause DAG `health_insurance_hdfs_spark` → **Trigger DAG**.
+3. Task order: `upload_csv_to_hdfs` (WebHDFS upload to `hdfs://namenode:9000/user/hdfs/`) → `spark_aggregate` (PySpark reads HDFS, default `local[2]`, writes `data/spark_pipeline_output.json`).
+4. Django `GET /api/pipeline/` and the frontend header show the latest Spark run summary.
 
-| 路径 | 说明 |
-|------|------|
-| `GET /api/health/` | 健康检查 |
-| `GET /api/overview/` | 样本量、均值等 |
-| `GET /api/clustering/` | K-Means 聚类 |
-| `GET /api/regions/` | 分地区统计 |
-| `GET /api/correlations/` | 相关性矩阵 |
-| `GET /api/premium-buckets/` | 保费分档 vs 平均理赔 |
-| `GET /api/pipeline/` | Airflow/Spark 管道输出与大数据组件 UI 链接 |
+**Notes**
 
-## 四、目录结构（节选）
+- Spark jobs inside the Airflow container default to **`local[2]`** to avoid client-mode networking issues against `spark://` on Windows/macOS. To use the cluster, set `SPARK_MASTER=spark://spark-master:7077` in `infra/airflow.env` and verify connectivity/firewall.
+- HDFS uses community images `bde2020/hadoop-*`. Spark uses **`docker.io/bitnamilegacy/spark:3.5`** because some `bitnami/spark` tags are no longer available on Docker Hub.
+- If the Airflow UI on `8090` fails to load, give Docker more CPU/RAM; see `infra/airflow.env` for webserver startup tuning.
+
+## 3. API
+
+| Path                      | Description                                      |
+|---------------------------|--------------------------------------------------|
+| `GET /api/health/`        | Health check                                     |
+| `GET /api/overview/`      | Sample size, means, etc.                         |
+| `GET /api/clustering/`    | K-Means clustering                               |
+| `GET /api/regions/`       | Stats by region                                  |
+| `GET /api/correlations/`  | Correlation matrix                               |
+| `GET /api/premium-buckets/` | Premium buckets vs average claim              |
+| `GET /api/pipeline/`      | Airflow/Spark pipeline output and big-data UI links |
+
+## 4. Directory layout (excerpt)
 
 ```
-├── airflow/dags/           # Airflow DAG
+├── airflow/dags/           # Airflow DAGs
 ├── backend/                # Django
-├── data/                   # 共享 CSV 与 Spark 管道 JSON（gitignore 部分文件）
+├── data/                   # Shared CSV and Spark pipeline JSON (some paths gitignored)
 ├── frontend/               # Vue
-├── hadoop/conf/            # Hadoop：core-site、hdfs-site、mapred-site、yarn-site（Spark 容器挂载）
-├── infra/                  # Airflow Dockerfile、hadoop.env、airflow.env
-├── spark/jobs/             # PySpark：csv_to_parquet、train_cluster、train_correlation、train_gbt 等
+├── hadoop/conf/            # Hadoop: core-site, hdfs-site, mapred-site, yarn-site (mounted into Spark)
+├── infra/                  # Airflow Dockerfile, hadoop.env, airflow.env
+├── spark/jobs/             # PySpark: csv_to_parquet, train_cluster, train_correlation, train_gbt, etc.
 └── docker-compose.yml
 ```
