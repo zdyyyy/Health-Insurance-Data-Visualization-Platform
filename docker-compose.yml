@@ -1,0 +1,143 @@
+# Hadoop HDFS + Spark + Airflow
+# 启动：docker compose up -d --build
+# UI：HDFS http://localhost:9870  Spark http://localhost:8080  Airflow http://localhost:8090 （admin / admin）
+
+services:
+  postgres:
+    image: postgres:13
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-insurance:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 5s
+      retries: 10
+
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - hadoop-namenode:/hadoop/dfs/name
+    environment:
+      - CLUSTER_NAME=test
+    env_file:
+      - ./infra/hadoop.env
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    volumes:
+      - hadoop-datanode:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./infra/hadoop.env
+    depends_on:
+      - namenode
+
+  spark-master:
+    # Bitnami Hub 上 bitnami/spark 部分标签已不可用，改用社区保留的 legacy 镜像
+    image: docker.io/bitnamilegacy/spark:3.5
+    container_name: spark-master
+    hostname: spark-master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+    ports:
+      - "7077:7077"
+      - "8080:8080"
+    volumes:
+      - ./hadoop/conf/core-site.xml:/opt/bitnami/spark/conf/core-site.xml
+      - ./hadoop/conf/hdfs-site.xml:/opt/bitnami/spark/conf/hdfs-site.xml
+      - ./hadoop/conf/mapred-site.xml:/opt/bitnami/spark/conf/mapred-site.xml
+      - ./hadoop/conf/yarn-site.xml:/opt/bitnami/spark/conf/yarn-site.xml
+
+  spark-worker:
+    image: docker.io/bitnamilegacy/spark:3.5
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+    depends_on:
+      - spark-master
+    volumes:
+      - ./hadoop/conf/core-site.xml:/opt/bitnami/spark/conf/core-site.xml
+      - ./hadoop/conf/hdfs-site.xml:/opt/bitnami/spark/conf/hdfs-site.xml
+      - ./hadoop/conf/mapred-site.xml:/opt/bitnami/spark/conf/mapred-site.xml
+      - ./hadoop/conf/yarn-site.xml:/opt/bitnami/spark/conf/yarn-site.xml
+
+  airflow-init:
+    build:
+      context: ./infra/airflow
+    env_file:
+      - ./infra/airflow.env
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com || true
+    volumes:
+      - ./data:/opt/airflow/data
+      - ./airflow/dags:/opt/airflow/dags
+      - ./spark/jobs:/opt/airflow/jobs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow-webserver:
+    build:
+      context: ./infra/airflow
+    env_file:
+      - ./infra/airflow.env
+    command: webserver
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./data:/opt/airflow/data
+      - ./airflow/dags:/opt/airflow/dags
+      - ./spark/jobs:/opt/airflow/jobs
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+      namenode:
+        condition: service_started
+      datanode:
+        condition: service_started
+
+  airflow-scheduler:
+    build:
+      context: ./infra/airflow
+    env_file:
+      - ./infra/airflow.env
+    command: scheduler
+    volumes:
+      - ./data:/opt/airflow/data
+      - ./airflow/dags:/opt/airflow/dags
+      - ./spark/jobs:/opt/airflow/jobs
+      - airflow-logs:/opt/airflow/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+      namenode:
+        condition: service_started
+      datanode:
+        condition: service_started
+
+volumes:
+  postgres-insurance:
+  hadoop-namenode:
+  hadoop-datanode:
+  airflow-logs:

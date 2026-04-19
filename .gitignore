@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backend/db.sqlite3
+data/*.csv
+data/spark_pipeline_output.json
+node_modules/
+frontend/dist/
+dist/
+.DS_Store

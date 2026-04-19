@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- 使用 YARN 作为 MapReduce 资源管理（需单独启动 ResourceManager / NodeManager） -->
+  <property>
+    <name>mapreduce.framework.name</name>
+    <value>yarn</value>
+  </property>
+  <property>
+    <name>mapreduce.application.classpath</name>
+    <value>$HADOOP_MAPRED_HOME/share/hadoop/mapreduce/*:$HADOOP_MAPRED_HOME/share/hadoop/mapreduce/lib/*</value>
+  </property>
+</configuration>

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- 默认文件系统：与 docker-compose 中 NameNode 服务名一致 -->
+  <property>
+    <name>fs.defaultFS</name>
+    <value>hdfs://namenode:9000</value>
+  </property>
+  <property>
+    <name>hadoop.tmp.dir</name>
+    <value>/tmp/hadoop-${user.name}</value>
+  </property>
+</configuration>
