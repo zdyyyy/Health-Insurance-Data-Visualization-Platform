@@ -1,6 +1,6 @@
 # Hadoop HDFS + Spark + Airflow
-# 启动：docker compose up -d --build
-# UI：HDFS http://localhost:9870  Spark http://localhost:8080  Airflow http://localhost:8090 （admin / admin）
+# Start: docker compose up -d --build  (or docker compose up -d after first build)
+# UIs: HDFS http://localhost:9870  Spark http://localhost:8080  Airflow http://localhost:8090  (admin / admin)
 
 services:
   postgres:
@@ -40,7 +40,7 @@ services:
       - namenode
 
   spark-master:
-    # Bitnami Hub 上 bitnami/spark 部分标签已不可用，改用社区保留的 legacy 镜像
+    # Some bitnami/spark tags are unavailable on Docker Hub; use community legacy image
     image: docker.io/bitnamilegacy/spark:3.5
     container_name: spark-master
     hostname: spark-master
